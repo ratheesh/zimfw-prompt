@@ -352,14 +352,15 @@ typeset -g _p133b=$'\e]133;B\e\\'
 
 # Define prompts.
 # PS1='${SSH_TTY:+"%F{9}%n%F{7}@%F{3}%m "}%F{60}⌠%f%F{4}%2~%F{60}⌡%f%(!. %F{1}#.)$(_prompt_ratheeshvimode)%f '
-PROMPT='%{$terminfo_down_sc${_prompt_mode_info}${_prompt_virtualenv_info}${_left_git_info}${_prompt_docker_info} \
-%(?::%B%F{197}󱞦%b %F{93}%f)\
+PROMPT='%{$terminfo_down_sc${_prompt_mode_info}${_prompt_virtualenv_info}\
+${_left_git_info}${_prompt_docker_info} %(?::%B%F{197}󱞥%b %F{93}%f)\
 %{$reset%}$reset$terminfo[rc]%}${SSH_TTY:+"%F{8}⌠%f%{$italic%}%F{108}%n%{$reset%}\
-%B%F{67}@%b%F{168}%m%F{8}⌡%B%F{180}~%f%b"}%F{8}⌠%F{60}${_prompt_pwd_info}%{$reset%}%F{8}⌡%f%(!. %F{1}#%f.)%(1j.%F{8}-%B%F{172}%j%b%F{8}-%f.)${_prompt_chars_info}%f %{${_p133b}%}'
+%B%F{67}@%b%F{168}%m%F{8}⌡%B%F{180}~%f%b"}%F{8}⌠%F{60}${_prompt_pwd_info}%{$reset%}%F{8}⌡%f\
+%(!. %F{1}#%f.)%(1j.%F{8}-%B%F{172}%j%b%F{8}-%f.)${_prompt_chars_info}%f %{${_p133b}%}'
 
 # 󱞥 󱞲 󱞱 󱞦 ⌂ 󰋖 ❓⁇ ？
 # RPS1='${VIRTUAL_ENV:+"%F{3}(${VIRTUAL_ENV:t})"}${VIM:+" %F{6}V"}%(?:: %F{1}✘ %?)'
-RPROMPT='%(?::%B%F{197}󱞦%b %F{93}»%F{245}%?%F{93}« %f)${duration_info}${rprompt_info}'
+RPROMPT='%(?::%B%F{197}󱞥%b %F{93}»%F{245}%?%F{93}« %f)${duration_info}${rprompt_info}'
 
 SPROMPT='$(tput sitm)%F{5}zsh$(tput sgr0)%F{1}:%F{242} Correct %F{1}%R%f to %F{22}%r%f [nyae]？'
 
