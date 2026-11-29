@@ -184,7 +184,7 @@ function _prompt_update_segments() {
 }
 
 typeset -g VIRTUAL_ENV_DISABLE_PROMPT=1
-typeset -g _left_git_info='' prompt_info='' _cur_git_root='' prompt_git_async_init=0
+typeset -g _left_git_info='' rprompt_info='' _cur_git_root='' prompt_git_async_init=0
 typeset -g _prompt_pwd_info='' _prompt_mode_info='' _prompt_chars_info=''
 typeset -g _prompt_virtualenv_info='' _prompt_docker_info=''
 
@@ -292,7 +292,7 @@ function prompt_git_async_callback() {
       [[ $2 -eq 0 && ${3%%$'\x1f'*} == "$PWD" ]] || return
       local body=${3#*$'\x1f'}
       _left_git_info="${body%%$'\x1e'*}"
-      prompt_info="${body#*$'\x1e'}"
+      rprompt_info="${body#*$'\x1e'}"
       zle && zle reset-prompt
       ;;
 
@@ -319,11 +319,19 @@ function prompt_precmd() {
     # branch/status is never shown until the worker reports back.
     if [[ $new_git_root != $_cur_git_root ]]; then
       _cur_git_root=$new_git_root
-      _left_git_info='' prompt_info=''
+      _left_git_info='' rprompt_info=''
     fi
     prompt_git_async_tasks "$new_git_root"
+
+    # show transient git status until the real one is ready
+    local branch_name="${$(git symbolic-ref HEAD 2>/dev/null)#refs/heads/}"
+    local tag=$(git describe --tags --exact-match --tags HEAD 2>/dev/null)
+    [[ -n $tag ]] && rtag="%{$reset%}%F{60}⸨%{$italic%}%F{1}󱈤 %{$ritm%}%f%F{66}${tag}%F{60}⸩%f"
+    [[ -n $branch_name ]] && branch="%B%F{105}«%b%F{172} %B${is_worktree}%f%b%{$italic%}%F{37}%30<…<${branch_name}%<<${rtag}%{$reset%}%B%F{105}» %f%b"
+    rprompt_info="%F{5} $branch%f"
+
   else
-    _cur_git_root='' _left_git_info='' prompt_info=''
+    _cur_git_root='' _left_git_info='' rprompt_info=''
     # Drop any in-flight job from the repo we just left.
     (( prompt_git_async_init )) && async_flush_jobs prompt_git
   fi
@@ -351,7 +359,7 @@ PROMPT='%{$terminfo_down_sc${_prompt_mode_info}${_prompt_virtualenv_info}${_left
 
 # 󱞥 󱞲 󱞱 󱞦 ⌂ 󰋖 ❓⁇ ？
 # RPS1='${VIRTUAL_ENV:+"%F{3}(${VIRTUAL_ENV:t})"}${VIM:+" %F{6}V"}%(?:: %F{1}✘ %?)'
-RPROMPT='%(?::%B%F{197}󱞦%b %F{93}»%F{245}%?%F{93}« %f)${duration_info}${prompt_info}'
+RPROMPT='%(?::%B%F{197}󱞦%b %F{93}»%F{245}%?%F{93}« %f)${duration_info}${rprompt_info}'
 
 SPROMPT='$(tput sitm)%F{5}zsh$(tput sgr0)%F{1}:%F{242} Correct %F{1}%R%f to %F{22}%r%f [nyae]？'
 
