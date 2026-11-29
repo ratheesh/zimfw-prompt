@@ -72,7 +72,7 @@ zstyle ':zim:git-info' verbose yes
 zstyle ':zim:git-info:clean'             format '%F{27}✔ %f'
 zstyle ':zim:git-info:dirty'             format '%F{9}✘ %f'
 zstyle ':zim:git-info:diverged'          format '%B%F{9}󰃻 %f%b'
-zstyle ':zim:git-info:stashed'           format '%F{7}%S%F{63}%B %f%b'
+zstyle ':zim:git-info:stashed'           format '%F{7}%S%F{63}%B %f%b'
 zstyle ':zim:git-info:ahead'             format '%F{7}%A%F{34}󰁞 %f'
 zstyle ':zim:git-info:behind'            format '%F{7}%B%F{198}󰁆 %f'
 zstyle ':zim:git-info:indexed'           format '%F{7}%i%F{2}󱇬 %f'
