@@ -72,7 +72,7 @@ zstyle ':zim:git-info' verbose yes
 zstyle ':zim:git-info:clean'             format '%F{27}✔ %f'
 zstyle ':zim:git-info:dirty'             format '%F{9}✘ %f'
 zstyle ':zim:git-info:diverged'          format '%B%F{9}󰃻 %f%b'
-zstyle ':zim:git-info:stashed'           format '%F{7}%S%F{63}%B %f%b'
+zstyle ':zim:git-info:stashed'           format '%F{7}%S%F{63}%B󰧾 %f%b'
 zstyle ':zim:git-info:ahead'             format '%F{7}%A%F{34}󰁞 %f'
 zstyle ':zim:git-info:behind'            format '%F{7}%B%F{198}󰁆 %f'
 zstyle ':zim:git-info:indexed'           format '%F{7}%i%F{2}󱇬 %f'
@@ -97,7 +97,7 @@ zstyle ':zim:git-info:keys' format \
 # Construct path fragment for $prompt
 function _prompt_pwd() {
   emulate -L zsh
-  local p=${(%):-%30<…<%2~%<<} sep='%B%F{243}/%b' head last
+  local p=${(%):-%30<…<%2~%<<} sep='%B%F{145}/%b' head last
   p=${p//\~/🏠}
   if [[ $p == */* ]];then
     head=${p%/*} last=${p##*/}
@@ -155,19 +155,40 @@ function _prompt_mode() {
   esac
 }
 
+typeset -g _prompt_zle_state='' _prompt_line_accepting=0
+
+# line-pre-redraw runs on every keystroke, so only recompute when keymap/region is changed
 function _prompt_zle_update_mode() {
+  local state="${KEYMAP}:${REGION_ACTIVE}" force=0
+  [[ $LASTWIDGET == (kill-whole-line|backward-kill-line) ]] && force=1
+  [[ $state == $_prompt_zle_state ]] && (( !force )) && return 0
+  _prompt_zle_state=$state
+
   local previous_mode=$_prompt_mode_info previous_chars=$_prompt_chars_info
   _prompt_mode
   _prompt_chars
-  if [[ $_prompt_mode_info != $previous_mode || $_prompt_chars_info != $previous_chars ||
-    $LASTWIDGET == (kill-whole-line|backward-kill-line) ]]; then
-    zle reset-prompt
+
+  if (( force )) || [[ $_prompt_mode_info != $previous_mode || $_prompt_chars_info != $previous_chars ]];then
+    (( _prompt_line_accepting )) || zle reset-prompt
   fi
   return 0
 }
+
+function _prompt_zle_line_init() {
+  _prompt_line_accepting=0
+  _prompt_zle_state=''
+  _prompt_zle_update_mode
+}
+
+# set when the line is accepted (e.g. on enter) so pending redraws are skipped during Enter
+function _prompt_zle_line_finish() {
+  _prompt_line_accepting=1
+}
+
 autoload -Uz add-zle-hook-widget
-add-zle-hook-widget line-init _prompt_zle_update_mode
+add-zle-hook-widget line-init _prompt_zle_line_init
 add-zle-hook-widget line-pre-redraw _prompt_zle_update_mode
+add-zle-hook-widget line-finish _prompt_zle_line_finish
 
 function _prompt_dockerinfo() {
   emulate -L zsh
@@ -235,7 +256,7 @@ function prompt_git_async_tasks() {
 # (the leading pwd lets the callback discard results for a stale working directory).
 function prompt_async_git {
     emulate -L zsh
-    local req_pwd="$1" git_dir="$2"
+    local req_pwd="$1" git_dir
     # builtin cd already ignores any user cd function, so no unset needed.
     builtin cd -q "$1" 2>/dev/null || return
 
@@ -250,7 +271,7 @@ function prompt_async_git {
     [[ -n $branch_name && $git_dir == */worktrees/* ]] && is_worktree="%F{5} %f"
 
     # --- right prompt: full git status ---
-    tag=$(git describe --tags --exact-match --tags HEAD 2>/dev/null)
+    tag=$(git describe --tags --exact-match HEAD 2>/dev/null)
     if [[ -n $tag ]]; then
       rtag="%{$reset%}%F{60}⸨%{$italic%}%F{1}󱈤 %{$ritm%}%f%F{66}${tag}%F{60}⸩%f"
       ltag="%{$reset%}%F{97}⸨%{$italic%}%F{1}󱈤 %{$ritm%}%f%F{66}${tag}%F{97}⸩%f"
@@ -290,10 +311,13 @@ function prompt_git_async_callback() {
     prompt_async_git)
       # Ignore failed jobs and results computed for a directory that is no longer current.
       [[ $2 -eq 0 && ${3%%$'\x1f'*} == "$PWD" ]] || return
-      local body=${3#*$'\x1f'}
-      _left_git_info="${body%%$'\x1e'*}"
-      rprompt_info="${body#*$'\x1e'}"
-      zle && zle reset-prompt
+      local body=${3#*$'\x1f'} left right changed=0
+      left="${body%%$'\x1e'*}" right="${body#*$'\x1e'}"
+      [[ $left != $_left_git_info || $right != $rprompt_info ]] && changed=1
+      _left_git_info="$left" rprompt_info="$right"
+      if (( changed && !_prompt_line_accepting )); then
+        zle && zle reset-prompt
+      fi
       ;;
 
     "[async]")
@@ -307,29 +331,41 @@ function prompt_git_async_callback() {
   esac
 }
 
+# pure zsh lookup of the enclosing repo root(no fork). Sets REPLY on success
+function _prompt_git_root() {
+  local dir=$PWD
+  while :;do
+    if [[ -e $dir/.git ]]; then
+      REPLY=$dir
+      return 0
+    fi
+    [[ $dir == / ]] && break
+    dir=${dir%/*}
+    [[ -z $dir ]] && dir=/
+  done
+  return 1
+}
+
 function prompt_precmd() {
   emulate -L zsh
 
-  (( $+functions[git-dir] )) || return
-
-  # Exactly one git fork on the synchronous path; all status work is async.
-  local new_git_root="$(git-dir 2> /dev/null)"
-  if [[ -n $new_git_root ]]; then
+  # No forks on the synchronous path; all git status happens in the async worker
+  if _prompt_git_root; then
+    local new_git_root=$REPLY
     # Entering a different repo: clear stale fragments so the previous repo's
     # branch/status is never shown until the worker reports back.
     if [[ $new_git_root != $_cur_git_root ]]; then
       _cur_git_root=$new_git_root
       _left_git_info='' rprompt_info=''
     fi
-    prompt_git_async_tasks "$new_git_root"
+    prompt_git_async_tasks
 
-    # show transient git status until the real one is ready
-    local branch_name="${$(git symbolic-ref HEAD 2>/dev/null)#refs/heads/}"
-    local tag=$(git describe --tags --exact-match --tags HEAD 2>/dev/null)
-    [[ -n $tag ]] && rtag="%{$reset%}%F{60}⸨%{$italic%}%F{1}󱈤 %{$ritm%}%f%F{66}${tag}%F{60}⸩%f"
-    [[ -n $branch_name ]] && branch="%B%F{105}«%b%F{172} %B${is_worktree}%f%b%{$italic%}%F{37}%30<…<${branch_name}%<<${rtag}%{$reset%}%B%F{105}» %f%b"
-    rprompt_info="%F{5} $branch%f"
-
+    local branch='' rtag='' head='' branch_name=''
+    [[ -r $new_git_root/.git/HEAD ]] && head=$(<$new_git_root/.git/HEAD)
+    [[ $head == 'ref: refs/heads/'* ]] && branch_name=${head#ref: refs/heads/}
+    [[ -n $branch_name ]] &&
+      branch="%B%F{105}«%b%F{172} %B%f%b%{$italic%}%F{37}%30<…<${branch_name}%<<${rtag}%{$reset%}%B%F{105}» %f%b"
+    rprompt_info="%F{8} $branch%f"
   else
     _cur_git_root='' _left_git_info='' rprompt_info=''
     # Drop any in-flight job from the repo we just left.
